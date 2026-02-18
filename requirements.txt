@@ -1,0 +1,3 @@
+llama-index
+llama-index-llms-google-genai
+llama-index-embeddings-huggingface

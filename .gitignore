@@ -1,0 +1,24 @@
+# Python artifacts
+__pycache__/
+*.pyc
+
+# Virtual Environment (Must ignore!)
+venv/
+env/
+.venv/
+
+# Environment Variables (Protect your secrets!)
+.env
+.env.local
+
+# IDE settings (Optional, keeps repo clean)
+.vscode/
+.idea/
+
+# Mac system files
+.DS_Store
+
+# Data & Storage 
+data/*.pdf
+# Ignore local vector store files if you ever save them
+storage/
