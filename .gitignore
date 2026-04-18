@@ -22,3 +22,7 @@ env/
 data/*.pdf
 # Ignore local vector store files if you ever save them
 storage/
+
+
+
+echo ".claude/" >> .gitignore
