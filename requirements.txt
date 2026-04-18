@@ -1,6 +1,6 @@
 llama-index
 llama-index-embeddings-huggingface
-llama_index.llms.groq
+llama-index-llms-groq
 sentence-transformers
 groq
 python-dotenv

@@ -1,4 +1,11 @@
-from llama_index.core import VectorStoreIndex, Settings, SimpleDirectoryReader
+from llama_index.core import (
+    VectorStoreIndex,
+    Settings,
+    SimpleDirectoryReader,
+    StorageContext,
+    load_index_from_storage,
+)
+from llama_index.core.memory import ChatMemoryBuffer
 from llama_index.llms.groq import Groq
 from llama_index.embeddings.huggingface import HuggingFaceEmbedding
 import os
@@ -7,12 +14,26 @@ from dotenv import load_dotenv
 load_dotenv()
 
 # ── Models ─────────────────────────────────────────────────────────────────────
-Settings.llm = Groq(model="llama-3.1-8b-instant", api_key=os.environ["GROQ_API_KEY"])
-Settings.embed_model = HuggingFaceEmbedding(model_name="sentence-transformers/all-MiniLM-L6-v2")
+Settings.llm = Groq(
+    model="llama-3.1-8b-instant",
+    api_key=os.environ["GROQ_API_KEY"],
+)
+Settings.embed_model = HuggingFaceEmbedding(
+    model_name="sentence-transformers/all-MiniLM-L6-v2"
+)
 
-# ── Load handbook & build index ────────────────────────────────────────────────
-documents = SimpleDirectoryReader("data").load_data()
-index = VectorStoreIndex.from_documents(documents)
+# ── Load or build index (persist so we don't rebuild every startup) ────────────
+PERSIST_DIR = "storage"
+
+if not os.path.exists(PERSIST_DIR):
+    print("Building index for the first time...")
+    documents = SimpleDirectoryReader("data").load_data()
+    index = VectorStoreIndex.from_documents(documents)
+    index.storage_context.persist(persist_dir=PERSIST_DIR)
+else:
+    print("Loading existing index...")
+    storage_context = StorageContext.from_defaults(persist_dir=PERSIST_DIR)
+    index = load_index_from_storage(storage_context)
 
 # ── System prompt ──────────────────────────────────────────────────────────────
 SYSTEM_PROMPT = """
@@ -49,32 +70,52 @@ Can you tell me a bit more about when it tends to hit you hardest? Is it more
 in social situations, or does it come out of nowhere?"
 """
 
-# ── Chat engine ────────────────────────────────────────────────────────────────
+# ── Chat engine with memory ────────────────────────────────────────────────────
+memory = ChatMemoryBuffer.from_defaults(token_limit=3000)
+
 chat_engine = index.as_chat_engine(
     chat_mode="context",
+    memory=memory,
     system_prompt=SYSTEM_PROMPT,
-    verbose=False
+    verbose=False,
 )
 
 
-# ── Main chat function (Django will call this) ─────────────────────────────────
+# ── Main chat function ─────────────────────────────────────────────────────────
 def chat(user_message: str) -> str:
     user_message = user_message.strip()
 
     if not user_message:
         return "Please enter a message."
 
-    response = chat_engine.chat(user_message)
-    return str(response)
+    try:
+        response = chat_engine.chat(user_message)
+        return str(response)
+    except Exception as e:
+        print(f"[Mind Mate error] {e}")
+        return (
+            "Sorry, I'm having trouble responding right now. "
+            "Please try again in a moment."
+        )
+
+
+def reset_memory() -> None:
+    """Clear chat history."""
+    memory.reset()
 
 
 # ── CLI for local testing ──────────────────────────────────────────────────────
 if __name__ == "__main__":
-    print("Mind Mate – CLI Test Mode (type 'exit' to quit)\n")
+    print("Mind Mate – CLI Test Mode (type 'exit' to quit, 'reset' to clear memory)\n")
     while True:
-        user_input = input("Patient: ")
-        if user_input.lower() == "exit":
+        user_input = input("Patient: ").strip()
+        if user_input.lower() in ("exit", "quit"):
             break
+        if user_input.lower() == "reset":
+            reset_memory()
+            print("\n[Memory cleared]\n")
+            continue
+        if not user_input:
+            continue
         reply = chat(user_input)
         print(f"\nDr. AI: {reply}\n")
-
